@@ -236,21 +236,25 @@
                     <span class="material-symbols-outlined text-[11px]">sell</span>
                     <span id="quick-tag-text">No Tag</span>
                   </button>
-                  <!-- + New Tag Button -->
-                  <button id="btn-add-new-tag" type="button" class="h-[20px] px-1.5 bg-surface-container-high hover:bg-primary text-primary hover:text-white font-label-mono text-[10px] rounded flex items-center gap-0.5 transition-colors" title="Create a new tag">
+                  <!-- + Add Tag Button -->
+                  <button id="btn-add-new-tag" type="button" class="h-[20px] px-1.5 bg-surface-container-high hover:bg-primary text-primary hover:text-white font-label-mono text-[10px] rounded flex items-center gap-0.5 transition-colors" title="Select or create a tag">
                     <span class="material-symbols-outlined text-[11px]">add</span>
-                    <span>New Tag</span>
+                    <span>Add Tag</span>
                   </button>
 
-                  <!-- Inline Popover for creating a new tag -->
-                  <div id="new-tag-popover" class="hidden absolute top-full mt-1.5 left-0 z-40 bg-surface border border-outline rounded-lg p-2.5 shadow-2xl flex flex-col gap-2 min-w-[210px]">
+                  <!-- Inline Popover for selecting or creating a tag -->
+                  <div id="new-tag-popover" class="hidden absolute top-full mt-1.5 left-0 z-40 bg-surface border border-outline rounded-lg p-2.5 shadow-2xl flex flex-col gap-2 min-w-[220px]">
                     <div class="flex items-center justify-between">
-                      <span class="font-label-mono text-[10px] text-on-surface font-semibold">New Tag</span>
+                      <span class="font-label-mono text-[10px] text-on-surface font-semibold">Add Tag</span>
                       <button id="btn-close-tag-popover" type="button" class="text-on-surface-variant hover:text-on-surface">
                         <span class="material-symbols-outlined text-[13px]">close</span>
                       </button>
                     </div>
-                    <input id="input-new-tag-name" type="text" placeholder="Tag name (e.g. Finance)..." maxlength="20" class="w-full px-2 py-1 bg-surface-container-lowest text-on-surface text-[11px] rounded border border-outline focus:border-primary focus:outline-none" />
+                    <div id="desktop-tag-bank-section" class="hidden flex flex-col gap-1">
+                      <span class="font-label-mono text-[9px] uppercase tracking-wider text-on-surface-variant">Saved Tags</span>
+                      <div id="desktop-tag-bank-chips" class="flex flex-wrap gap-1 max-h-24 overflow-y-auto"></div>
+                    </div>
+                    <input id="input-new-tag-name" type="text" placeholder="Create new tag..." maxlength="20" class="w-full px-2 py-1 bg-surface-container-lowest text-on-surface text-[11px] rounded border border-outline focus:border-primary focus:outline-none" />
                     <div class="flex items-center justify-end gap-1.5">
                       <button id="btn-cancel-tag-popover" type="button" class="px-2 py-0.5 rounded text-[10px] text-on-surface-variant hover:text-on-surface">Cancel</button>
                       <button id="btn-save-new-tag" type="button" class="px-2.5 py-0.5 rounded bg-primary text-white font-semibold text-[10px] hover:brightness-110">Save</button>

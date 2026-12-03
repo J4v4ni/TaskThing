@@ -32,7 +32,7 @@
   let refreshPending = false;
   let hintTimer = null;
   let currentPriority = 'urgent';
-  let currentTagIndex = 0;
+  let currentTagIndex = -1;
   let schedulingTarget = 'today'; // 'today' | 'tomorrow'
 
   // Editing state
@@ -101,6 +101,8 @@
   const btnCloseTagModal = document.getElementById('mobile-btn-close-tag-modal');
   const tagModalTitle = document.getElementById('mobile-tag-modal-title');
   const btnDeleteTag = document.getElementById('mobile-btn-delete-tag');
+  const tagBankSection = document.getElementById('mobile-tag-bank-section');
+  const tagBankChips = document.getElementById('mobile-tag-bank-chips');
 
   // Mobile Edit Task Modal Elements
   const taskModal = document.getElementById('mobile-task-modal');
@@ -1260,8 +1262,8 @@
 
   function refreshAddTagButton() {
     if (!btnAddTag) return;
-    const hasTags = (mobileData.tagsBank || []).length > 0;
-    if (hasTags) {
+    const hasTagForThisTask = currentTagIndex >= 0 && Boolean((mobileData.tagsBank || [])[currentTagIndex]);
+    if (hasTagForThisTask) {
       btnAddTag.classList.add('hidden');
       btnAddTag.classList.remove('flex');
     } else {
@@ -1272,13 +1274,12 @@
 
   function updateTagUI() {
     const tags = mobileData.tagsBank || [];
-    if (tags.length === 0) {
+    if (currentTagIndex < 0 || currentTagIndex >= tags.length) {
       currentTagIndex = -1;
       tagLabel.textContent = 'No Tag';
       refreshAddTagButton();
       return;
     }
-    if (currentTagIndex < 0 || currentTagIndex >= tags.length) currentTagIndex = 0;
     tagLabel.textContent = tags[currentTagIndex];
     refreshAddTagButton();
   }
@@ -1297,10 +1298,36 @@
     editingTagOriginal = null;
     tagModalSource = source;
     if (!newTagModal) return;
-    if (tagModalTitle) tagModalTitle.textContent = 'New Tag';
+    if (tagModalTitle) tagModalTitle.textContent = 'Add Tag';
     if (btnDeleteTag) {
       btnDeleteTag.classList.add('hidden');
       btnDeleteTag.classList.remove('flex');
+    }
+    if (tagBankSection && tagBankChips) {
+      const tags = mobileData.tagsBank || [];
+      tagBankChips.innerHTML = '';
+      if (tags.length > 0) {
+        tagBankSection.classList.remove('hidden');
+        tags.forEach(t => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'px-2.5 py-1 rounded-lg bg-surface-container-high hover:bg-primary hover:text-white text-on-surface font-label-mono text-[11px] font-medium border border-outline-variant transition-colors active:scale-95';
+          chip.textContent = t;
+          chip.addEventListener('click', () => {
+            if (tagModalSource === 'habit') {
+              habitTagIndex = mobileData.tagsBank.indexOf(t);
+              if (habitTagLabel) habitTagLabel.textContent = t;
+            } else {
+              currentTagIndex = mobileData.tagsBank.indexOf(t);
+              updateTagUI();
+            }
+            closeTagModal();
+          });
+          tagBankChips.appendChild(chip);
+        });
+      } else {
+        tagBankSection.classList.add('hidden');
+      }
     }
     if (inputNewTag) {
       inputNewTag.value = '';
@@ -1314,6 +1341,7 @@
     editingTagOriginal = tagValue;
     if (!newTagModal) return;
     if (tagModalTitle) tagModalTitle.textContent = 'Edit Tag';
+    if (tagBankSection) tagBankSection.classList.add('hidden');
     if (btnDeleteTag) {
       btnDeleteTag.classList.remove('hidden');
       btnDeleteTag.classList.add('flex');
@@ -1386,7 +1414,7 @@
     const oldTag = editingTagOriginal;
     mobileData.tagsBank = (mobileData.tagsBank || []).filter(t => t !== oldTag);
     applyTagToAll(oldTag, '');
-    if (currentTagIndex >= mobileData.tagsBank.length) currentTagIndex = mobileData.tagsBank.length - 1;
+    currentTagIndex = -1;
     persistData();
     sendOrQueueMutation({ type: 'TAG_DELETED', payload: { tag: oldTag } });
     updateTagUI();
@@ -1680,6 +1708,8 @@
     function openQuickAdd(target = 'today') {
       schedulingTarget = target;
       schedBadge.textContent = target === 'tomorrow' ? 'Tomorrow' : 'Today';
+      currentTagIndex = -1;
+      updateTagUI();
       if (quickDateInput) {
         quickDateInput.value = target === 'tomorrow' ? getTomorrowString() : getTodayString();
       }
@@ -1712,6 +1742,8 @@
       addText.textContent = 'Add Task';
       addIcon.textContent = 'add';
       quickInput.value = '';
+      currentTagIndex = -1;
+      updateTagUI();
     }
 
     toggleAddBtn.addEventListener('click', () => {
@@ -1778,14 +1810,14 @@
       stylePriorityButton(btnPriority, priorityDot, priorityLabel, currentPriority);
     });
 
-    // Tag button: open the tag editor (or create a tag when none exist)
+    // Tag button: open add-tag picker if none is chosen yet, or edit the chosen tag
     btnTag.addEventListener('click', () => {
       const tags = mobileData.tagsBank || [];
-      if (tags.length === 0) {
+      if (currentTagIndex < 0 || currentTagIndex >= tags.length) {
         openTagModal('task');
         return;
       }
-      const tag = tags[currentTagIndex] || tags[0];
+      const tag = tags[currentTagIndex];
       openTagEditModal(tag);
     });
 

@@ -14,7 +14,7 @@
   };
 
   let currentPriority = 'urgent';
-  let currentTagIndex = 0;
+  let currentTagIndex = -1;
   let schedulingTarget = 'today'; // 'today' | 'tomorrow'
   let toastTimer = null;
   let isMac = false;
@@ -109,6 +109,8 @@
   const btnSaveNewTag = document.getElementById('btn-save-new-tag');
   const btnCancelTagPopover = document.getElementById('btn-cancel-tag-popover');
   const btnCloseTagPopover = document.getElementById('btn-close-tag-popover');
+  const desktopTagBankSection = document.getElementById('desktop-tag-bank-section');
+  const desktopTagBankChips = document.getElementById('desktop-tag-bank-chips');
 
   // Standalone Edit Tag Modal Elements
   const tagEditModal = document.getElementById('tag-edit-modal');
@@ -1027,8 +1029,8 @@
 
   function refreshNewTagButton() {
     if (!btnAddNewTag) return;
-    const hasTags = (appData.tagsBank || []).length > 0;
-    if (hasTags) {
+    const hasTagForThisTask = currentTagIndex >= 0 && Boolean((appData.tagsBank || [])[currentTagIndex]);
+    if (hasTagForThisTask) {
       btnAddNewTag.classList.add('hidden');
       btnAddNewTag.classList.remove('flex');
     } else {
@@ -1039,13 +1041,12 @@
 
   function updateTagCyclistUI() {
     const tags = appData.tagsBank || [];
-    if (tags.length === 0) {
+    if (currentTagIndex < 0 || currentTagIndex >= tags.length) {
       currentTagIndex = -1;
       quickTagText.textContent = 'No Tag';
       refreshNewTagButton();
       return;
     }
-    if (currentTagIndex < 0 || currentTagIndex >= tags.length) currentTagIndex = 0;
     quickTagText.textContent = tags[currentTagIndex];
     refreshNewTagButton();
   }
@@ -1109,7 +1110,7 @@
     const oldTag = editingTagOriginal;
     appData.tagsBank = (appData.tagsBank || []).filter(t => t !== oldTag);
     applyTagToAll(oldTag, '');
-    if (currentTagIndex >= appData.tagsBank.length) currentTagIndex = appData.tagsBank.length - 1;
+    currentTagIndex = -1;
     persist({ type: 'TAG_DELETED', payload: { tag: oldTag } });
     updateTagCyclistUI();
     renderActiveTasks();
@@ -1205,6 +1206,8 @@
     function openQuickAdd(target = 'today') {
       schedulingTarget = target;
       schedulingTargetBadge.textContent = target === 'tomorrow' ? 'Tomorrow' : 'Today';
+      currentTagIndex = -1;
+      updateTagCyclistUI();
       if (quickDateInput) {
         quickDateInput.value = target === 'tomorrow' ? getTomorrowString() : getTodayString();
       }
@@ -1221,6 +1224,8 @@
       addBtnText.textContent = 'Add Task';
       addBtnIcon.textContent = 'add';
       quickInput.value = '';
+      currentTagIndex = -1;
+      updateTagCyclistUI();
     }
 
     toggleAddBtn.addEventListener('click', () => {
@@ -1284,20 +1289,42 @@
       stylePriorityButton(btnQuickPriority, quickPriorityDot, quickPriorityText, currentPriority);
     });
 
-    // Tag button: open the tag editor (or create a tag when none exist)
+    // Tag button: open add-tag picker if none is chosen yet, or edit the chosen tag
     btnQuickTag.addEventListener('click', () => {
       const tags = appData.tagsBank || [];
-      if (tags.length === 0) {
+      if (currentTagIndex < 0 || currentTagIndex >= tags.length) {
         openNewTagPopover();
         return;
       }
-      const tag = tags[currentTagIndex] || tags[0];
+      const tag = tags[currentTagIndex];
       openTagEditModal(tag);
     });
 
-    // + New Tag Popover Controls
+    // + Add Tag Popover Controls
     function openNewTagPopover() {
       if (!newTagPopover) return;
+      if (desktopTagBankSection && desktopTagBankChips) {
+        const tags = appData.tagsBank || [];
+        desktopTagBankChips.innerHTML = '';
+        if (tags.length > 0) {
+          desktopTagBankSection.classList.remove('hidden');
+          tags.forEach(t => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'px-2 py-0.5 rounded bg-surface-container-high hover:bg-primary hover:text-white text-on-surface font-label-mono text-[10px] border border-outline-variant transition-colors';
+            chip.textContent = t;
+            chip.addEventListener('click', (e) => {
+              e.stopPropagation();
+              currentTagIndex = appData.tagsBank.indexOf(t);
+              updateTagCyclistUI();
+              closeNewTagPopover();
+            });
+            desktopTagBankChips.appendChild(chip);
+          });
+        } else {
+          desktopTagBankSection.classList.add('hidden');
+        }
+      }
       newTagPopover.classList.remove('hidden');
       if (inputNewTagName) {
         inputNewTagName.value = '';
