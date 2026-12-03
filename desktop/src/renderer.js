@@ -531,11 +531,11 @@
         }
       });
 
-      // Tag chip click → edit tag (stop task-title-box from opening)
+      // Tag chip click → open tag picker to change or edit tag
       card.querySelectorAll('.tag-edit-item').forEach(chip => {
         chip.addEventListener('click', (e) => {
           e.stopPropagation();
-          openTagEditModal(chip.getAttribute('data-tag-value'));
+          window.openDesktopTagPicker?.('saved-task', task.id);
         });
       });
 
@@ -1289,37 +1289,105 @@
       stylePriorityButton(btnQuickPriority, quickPriorityDot, quickPriorityText, currentPriority);
     });
 
-    // Tag button: open add-tag picker if none is chosen yet, or edit the chosen tag
-    btnQuickTag.addEventListener('click', () => {
-      const tags = appData.tagsBank || [];
-      if (currentTagIndex < 0 || currentTagIndex >= tags.length) {
-        openNewTagPopover();
-        return;
-      }
-      const tag = tags[currentTagIndex];
-      openTagEditModal(tag);
+    // Tag button: always open the tag picker/creator so users can change tags or add/edit one
+    btnQuickTag.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openNewTagPopover('task', null);
     });
 
+    let popoverSource = 'task'; // 'task' | 'habit' | 'saved-task' | 'saved-habit'
+    let popoverTargetId = null;
+
+    function getPopoverActiveTagIndex(source, targetId) {
+      const tags = appData.tagsBank || [];
+      if (source === 'habit') return habitTagIndex;
+      if (source === 'saved-task' && targetId) {
+        const t = (appData.activeTasks || []).find(item => item.id === targetId);
+        return t ? tags.indexOf(t.tag) : -1;
+      }
+      if (source === 'saved-habit' && targetId) {
+        const h = (appData.repeatedTasks || []).find(item => item.id === targetId);
+        return h ? tags.indexOf(h.tag) : -1;
+      }
+      return currentTagIndex;
+    }
+
+    function applyPopoverTagSelection(source, targetId, idx, tagName) {
+      if (source === 'habit') {
+        habitTagIndex = idx;
+        if (habitTagText) habitTagText.textContent = tagName || 'No Tag';
+      } else if (source === 'saved-task' && targetId) {
+        const t = (appData.activeTasks || []).find(item => item.id === targetId);
+        if (t) {
+          t.tag = tagName || '';
+          persist({ type: 'TASK_EDITED', payload: t });
+          renderActiveTasks();
+        }
+      } else if (source === 'saved-habit' && targetId) {
+        const h = (appData.repeatedTasks || []).find(item => item.id === targetId);
+        if (h) {
+          h.tag = tagName || '';
+          persist({ type: 'REPEATED_TASK_UPDATED', payload: h });
+          renderRepeatedTasks();
+        }
+      } else {
+        currentTagIndex = idx;
+        updateTagCyclistUI();
+      }
+    }
+
     // + Add Tag Popover Controls
-    function openNewTagPopover() {
+    function openNewTagPopover(source = 'task', targetId = null) {
       if (!newTagPopover) return;
+      popoverSource = source;
+      popoverTargetId = targetId;
       if (desktopTagBankSection && desktopTagBankChips) {
         const tags = appData.tagsBank || [];
+        const activeIdx = getPopoverActiveTagIndex(source, targetId);
         desktopTagBankChips.innerHTML = '';
-        if (tags.length > 0) {
+        if (tags.length > 0 || activeIdx >= 0) {
           desktopTagBankSection.classList.remove('hidden');
-          tags.forEach(t => {
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = 'px-2 py-0.5 rounded bg-surface-container-high hover:bg-primary hover:text-white text-on-surface font-label-mono text-[10px] border border-outline-variant transition-colors';
-            chip.textContent = t;
-            chip.addEventListener('click', (e) => {
+          if (activeIdx >= 0) {
+            const clearBtn = document.createElement('button');
+            clearBtn.type = 'button';
+            clearBtn.className = 'px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-error font-label-mono text-[10px] border border-dashed border-outline transition-colors';
+            clearBtn.textContent = 'No Tag';
+            clearBtn.addEventListener('click', (e) => {
               e.stopPropagation();
-              currentTagIndex = appData.tagsBank.indexOf(t);
-              updateTagCyclistUI();
+              applyPopoverTagSelection(popoverSource, popoverTargetId, -1, '');
               closeNewTagPopover();
             });
-            desktopTagBankChips.appendChild(chip);
+            desktopTagBankChips.appendChild(clearBtn);
+          }
+          tags.forEach((t, idx) => {
+            const isSelected = idx === activeIdx;
+            const wrap = document.createElement('div');
+            wrap.className = `inline-flex items-center rounded border transition-colors ${isSelected ? 'bg-primary text-white border-primary' : 'bg-surface-container-high text-on-surface border-outline-variant'}`;
+
+            const pickBtn = document.createElement('button');
+            pickBtn.type = 'button';
+            pickBtn.className = 'px-2 py-0.5 font-label-mono text-[10px]';
+            pickBtn.textContent = t;
+            pickBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              applyPopoverTagSelection(popoverSource, popoverTargetId, idx, t);
+              closeNewTagPopover();
+            });
+
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.title = `Edit tag "${t}"`;
+            editBtn.className = `pr-1 pl-0.5 py-0.5 flex items-center justify-center opacity-70 hover:opacity-100 ${isSelected ? 'text-white' : 'text-on-surface-variant'}`;
+            editBtn.innerHTML = '<span class="material-symbols-outlined text-[11px]">edit</span>';
+            editBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              closeNewTagPopover();
+              openTagEditModal(t);
+            });
+
+            wrap.appendChild(pickBtn);
+            wrap.appendChild(editBtn);
+            desktopTagBankChips.appendChild(wrap);
           });
         } else {
           desktopTagBankSection.classList.add('hidden');
@@ -1331,6 +1399,7 @@
         setTimeout(() => inputNewTagName.focus(), 50);
       }
     }
+    window.openDesktopTagPicker = openNewTagPopover;
 
     function closeNewTagPopover() {
       if (newTagPopover) newTagPopover.classList.add('hidden');
@@ -1342,14 +1411,10 @@
       if (clean) {
         if (!appData.tagsBank.includes(clean)) {
           appData.tagsBank.push(clean);
-          currentTagIndex = appData.tagsBank.length - 1;
           persist({ type: 'TAG_ADDED', payload: clean });
-          updateTagCyclistUI();
           showToast(`Tag "${clean}" added to bank`);
-        } else {
-          currentTagIndex = appData.tagsBank.indexOf(clean);
-          updateTagCyclistUI();
         }
+        applyPopoverTagSelection(popoverSource, popoverTargetId, appData.tagsBank.indexOf(clean), clean);
       }
       refreshNewTagButton();
       closeNewTagPopover();
@@ -1421,10 +1486,9 @@
       stylePriorityButton(btnHabitPriority, habitPriorityDot, habitPriorityText, habitPriority);
     });
 
-    btnHabitTag?.addEventListener('click', () => {
-      if (!appData.tagsBank.length) return;
-      habitTagIndex = (habitTagIndex + 1) % appData.tagsBank.length;
-      habitTagText.textContent = appData.tagsBank[habitTagIndex];
+    btnHabitTag?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openNewTagPopover('habit', null);
     });
 
     btnSaveHabit?.addEventListener('click', saveHabit);
@@ -1485,12 +1549,12 @@
       }
     });
 
-    // Tag inline edit on click
+    // Tag chip click in habits list handled via openDesktopTagPicker
     document.addEventListener('click', (e) => {
       const clickTarget = e.target.closest('.tag-edit-item');
-      if (clickTarget) {
+      if (clickTarget && !clickTarget.closest('#active-tasks-list')) {
         const tagValue = clickTarget.getAttribute('data-tag-value');
-        openTagEditModal(tagValue);
+        if (tagValue) openTagEditModal(tagValue);
       }
     });
 

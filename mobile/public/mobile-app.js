@@ -983,11 +983,11 @@
         }
       });
 
-      // Tag chip tap → edit tag
+      // Tag chip tap → open tag picker for this task
       item.querySelectorAll('.tag-edit-item').forEach(chip => {
         chip.addEventListener('click', (e) => {
           e.stopPropagation();
-          openTagEditModal(chip.getAttribute('data-tag-value'));
+          openTagModal('saved-task', task.id);
         });
       });
 
@@ -1106,11 +1106,11 @@
 
       card.querySelector('.edit-habit-btn').addEventListener('click', () => openHabitForm(habit.id));
 
-      // Tag chip tap → edit tag
+      // Tag chip tap → open tag picker for this habit
       card.querySelectorAll('.tag-edit-item').forEach(chip => {
         chip.addEventListener('click', (e) => {
           e.stopPropagation();
-          openTagEditModal(chip.getAttribute('data-tag-value'));
+          openTagModal('saved-habit', habit.id);
         });
       });
 
@@ -1293,37 +1293,106 @@
     });
   }
 
-  function openTagModal(source = 'task') {
+  let tagModalTargetId = null;
+
+  function applyTagSelectionForSource(source, tagIdx, tagName) {
+    if (source === 'habit') {
+      habitTagIndex = tagIdx;
+      if (habitTagLabel) habitTagLabel.textContent = tagName || 'No Tag';
+    } else if (source === 'edit-task') {
+      editTagIndex = tagIdx;
+      if (editTagLabel) editTagLabel.textContent = tagName || 'No Tag';
+    } else if (source === 'saved-task' && tagModalTargetId) {
+      const t = (mobileData.activeTasks || []).find(item => item.id === tagModalTargetId);
+      if (t) {
+        t.tag = tagName || '';
+        persistData();
+        sendOrQueueMutation({ type: 'TASK_EDITED', payload: t });
+        renderActiveTasks();
+      }
+    } else if (source === 'saved-habit' && tagModalTargetId) {
+      const h = (mobileData.repeatedTasks || []).find(item => item.id === tagModalTargetId);
+      if (h) {
+        h.tag = tagName || '';
+        persistData();
+        sendOrQueueMutation({ type: 'REPEATED_TASK_UPDATED', payload: h });
+        renderRepeatedTasks();
+      }
+    } else {
+      currentTagIndex = tagIdx;
+      updateTagUI();
+    }
+  }
+
+  function getSelectedTagIndexForSource(source) {
+    if (source === 'habit') return habitTagIndex;
+    if (source === 'edit-task') return editTagIndex;
+    if (source === 'saved-task' && tagModalTargetId) {
+      const t = (mobileData.activeTasks || []).find(item => item.id === tagModalTargetId);
+      return t ? (mobileData.tagsBank || []).indexOf(t.tag) : -1;
+    }
+    if (source === 'saved-habit' && tagModalTargetId) {
+      const h = (mobileData.repeatedTasks || []).find(item => item.id === tagModalTargetId);
+      return h ? (mobileData.tagsBank || []).indexOf(h.tag) : -1;
+    }
+    return currentTagIndex;
+  }
+
+  function openTagModal(source = 'task', targetId = null) {
     tagModalMode = 'add';
     editingTagOriginal = null;
     tagModalSource = source;
+    tagModalTargetId = targetId;
     if (!newTagModal) return;
-    if (tagModalTitle) tagModalTitle.textContent = 'Add Tag';
+    if (tagModalTitle) tagModalTitle.textContent = 'Select or Add Tag';
     if (btnDeleteTag) {
       btnDeleteTag.classList.add('hidden');
       btnDeleteTag.classList.remove('flex');
     }
     if (tagBankSection && tagBankChips) {
       const tags = mobileData.tagsBank || [];
+      const activeIdx = getSelectedTagIndexForSource(source);
       tagBankChips.innerHTML = '';
-      if (tags.length > 0) {
+      if (tags.length > 0 || activeIdx >= 0) {
         tagBankSection.classList.remove('hidden');
-        tags.forEach(t => {
-          const chip = document.createElement('button');
-          chip.type = 'button';
-          chip.className = 'px-2.5 py-1 rounded-lg bg-surface-container-high hover:bg-primary hover:text-white text-on-surface font-label-mono text-[11px] font-medium border border-outline-variant transition-colors active:scale-95';
-          chip.textContent = t;
-          chip.addEventListener('click', () => {
-            if (tagModalSource === 'habit') {
-              habitTagIndex = mobileData.tagsBank.indexOf(t);
-              if (habitTagLabel) habitTagLabel.textContent = t;
-            } else {
-              currentTagIndex = mobileData.tagsBank.indexOf(t);
-              updateTagUI();
-            }
+        if (activeIdx >= 0) {
+          const clearBtn = document.createElement('button');
+          clearBtn.type = 'button';
+          clearBtn.className = 'px-2.5 py-1 rounded-lg bg-surface-container text-on-surface-variant hover:text-error font-label-mono text-[11px] font-medium border border-dashed border-outline transition-colors active:scale-95';
+          clearBtn.textContent = 'No Tag';
+          clearBtn.addEventListener('click', () => {
+            applyTagSelectionForSource(tagModalSource, -1, '');
             closeTagModal();
           });
-          tagBankChips.appendChild(chip);
+          tagBankChips.appendChild(clearBtn);
+        }
+        tags.forEach((t, idx) => {
+          const isSelected = idx === activeIdx;
+          const wrap = document.createElement('div');
+          wrap.className = `inline-flex items-center rounded-lg border transition-colors ${isSelected ? 'bg-primary text-white border-primary' : 'bg-surface-container-high text-on-surface border-outline-variant'}`;
+
+          const pickBtn = document.createElement('button');
+          pickBtn.type = 'button';
+          pickBtn.className = 'px-2.5 py-1 font-label-mono text-[11px] font-medium active:scale-95';
+          pickBtn.textContent = t;
+          pickBtn.addEventListener('click', () => {
+            applyTagSelectionForSource(tagModalSource, idx, t);
+            closeTagModal();
+          });
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.title = `Edit tag "${t}"`;
+          editBtn.className = `pr-1.5 pl-0.5 py-1 flex items-center justify-center opacity-70 hover:opacity-100 ${isSelected ? 'text-white' : 'text-on-surface-variant'}`;
+          editBtn.innerHTML = '<span class="material-symbols-outlined text-[13px]">edit</span>';
+          editBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openTagEditModal(t);
+          });
+
+          wrap.appendChild(pickBtn);
+          wrap.appendChild(editBtn);
+          tagBankChips.appendChild(wrap);
         });
       } else {
         tagBankSection.classList.add('hidden');
@@ -1399,13 +1468,7 @@
       persistData();
       sendOrQueueMutation({ type: 'TAG_ADDED', payload: clean });
     }
-    if (tagModalSource === 'habit') {
-      habitTagIndex = mobileData.tagsBank.indexOf(clean);
-      if (habitTagLabel) habitTagLabel.textContent = clean;
-    } else {
-      currentTagIndex = mobileData.tagsBank.indexOf(clean);
-    }
-    updateTagUI();
+    applyTagSelectionForSource(tagModalSource, mobileData.tagsBank.indexOf(clean), clean);
     closeTagModal();
   }
 
@@ -1810,15 +1873,9 @@
       stylePriorityButton(btnPriority, priorityDot, priorityLabel, currentPriority);
     });
 
-    // Tag button: open add-tag picker if none is chosen yet, or edit the chosen tag
+    // Tag button: always open the tag picker/creator so users can change tags or add/edit one
     btnTag.addEventListener('click', () => {
-      const tags = mobileData.tagsBank || [];
-      if (currentTagIndex < 0 || currentTagIndex >= tags.length) {
-        openTagModal('task');
-        return;
-      }
-      const tag = tags[currentTagIndex];
-      openTagEditModal(tag);
+      openTagModal('task');
     });
 
     // Mobile Tag Modal wiring (functions live at module scope)
@@ -1848,12 +1905,7 @@
     });
 
     editTagBtn?.addEventListener('click', () => {
-      if (!mobileData.tagsBank.length) {
-        openTagModal('task');
-        return;
-      }
-      editTagIndex = (editTagIndex + 1) % mobileData.tagsBank.length;
-      editTagLabel.textContent = mobileData.tagsBank[editTagIndex];
+      openTagModal('edit-task');
     });
 
     btnSaveTaskEdit?.addEventListener('click', saveTaskEdit);
@@ -1878,12 +1930,7 @@
     });
 
     habitTagBtn?.addEventListener('click', () => {
-      if (!mobileData.tagsBank.length) {
-        openTagModal('habit');
-        return;
-      }
-      habitTagIndex = (habitTagIndex + 1) % mobileData.tagsBank.length;
-      habitTagLabel.textContent = mobileData.tagsBank[habitTagIndex];
+      openTagModal('habit');
     });
 
     btnSaveHabit?.addEventListener('click', saveHabit);
